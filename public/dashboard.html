@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard - Secure Vault</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen">
+    <div class="max-w-6xl mx-auto p-6">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-8 border-b border-slate-800 pb-4">
+            <h1 class="text-3xl font-bold">Secure Vault Dashboard</h1>
+            <div class="flex items-center gap-4">
+                <span id="user-role" class="bg-slate-800 px-3 py-1 rounded-lg text-sm font-medium text-slate-400">Loading...</span>
+                <button onclick="logout()" class="bg-red-500 px-6 py-2 rounded-xl font-bold hover:bg-red-600 transition">Logout</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Sidebar -->
+            <div class="space-y-6">
+                <!-- Security -->
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-lg">
+                    <h2 class="text-xl font-semibold mb-4 text-slate-300">Account Security</h2>
+                    <div class="flex flex-col gap-3">
+                        <button onclick="window.location.href='profile.html'" class="bg-purple-600 px-5 py-2 rounded-xl hover:bg-purple-700 transition text-left font-medium">View Profile</button>
+                        <button onclick="setup2FA()" class="bg-yellow-600 px-5 py-2 rounded-xl hover:bg-yellow-700 transition text-left font-medium">Setup 2FA</button>
+                    </div>
+                </div>
+
+                <!-- Upload -->
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-lg">
+                    <h2 class="text-xl font-semibold mb-4 text-slate-300">Upload Document</h2>
+                    <form id="uploadForm" class="space-y-4">
+                        <input type="file" id="fileInput" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-slate-800 file:text-slate-300 hover:file:bg-slate-700" required />
+                        <button type="submit" class="w-full bg-blue-600 px-5 py-2 rounded-xl hover:bg-blue-700 transition font-bold">Encrypt & Upload</button>
+                    </form>
+                </div>
+
+                <!-- Admin -->
+                <div id="adminPanel" class="bg-slate-900 p-6 rounded-2xl border border-red-900/30 hidden shadow-lg">
+                    <h2 class="text-xl font-semibold mb-4 text-red-400">Admin Panel</h2>
+                    <div class="flex flex-col gap-3">
+                        <button onclick="window.location.href='users.html'" class="bg-slate-800 px-5 py-2 rounded-xl hover:bg-slate-700 transition text-left font-medium">Manage Users</button>
+                        <button onclick="window.location.href='audit-logs.html'" class="bg-slate-800 px-5 py-2 rounded-xl hover:bg-slate-700 transition text-left font-medium">Audit Logs</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main -->
+            <div class="md:col-span-2 space-y-6">
+                <!-- Documents -->
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-lg">
+                    <h2 class="text-xl font-semibold mb-4 text-slate-300">My Documents</h2>
+                    <div id="documentsList" class="space-y-3">
+                        <p class="text-slate-500 italic">Loading documents...</p>
+                    </div>
+                </div>
+
+                <!-- Output -->
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-lg">
+                    <h3 class="text-sm font-medium text-slate-500 uppercase mb-2">System Output:</h3>
+                    <div id="output" class="bg-black p-4 rounded-xl overflow-auto max-h-[400px] border border-slate-800 text-green-400 text-xs font-mono">
+                        Waiting for action...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = 'index.html';
+
+        function show(data) {
+            const output = document.getElementById('output');
+            output.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+        }
+
+        async function getProfile() {
+            try {
+                const res = await fetch('/api/auth/profile', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                const user = data.user || data;
+                if (user && user.role) {
+                    document.getElementById('user-role').textContent = user.role.toUpperCase();
+                    if (user.role.toLowerCase() === 'admin') {
+                        document.getElementById('adminPanel').classList.remove('hidden');
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                show('Error loading profile');
+            }
+        }
+
+        async function listDocuments() {
+            try {
+                const res = await fetch('/api/documents/my-documents', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const docs = await res.json();
+                const container = document.getElementById('documentsList');
+                if (!Array.isArray(docs) || docs.length === 0) {
+                    container.innerHTML = '<p class="text-slate-500 italic">No documents found.</p>';
+                    return;
+                }
+                container.innerHTML = docs.map(doc => `
+                    <div class="bg-slate-800 p-4 rounded-xl flex justify-between items-center border border-slate-700 hover:border-slate-600 transition">
+                        <div>
+                            <h4 class="font-bold text-slate-200">${doc.original_name}</h4>
+                            <p class="text-[10px] text-slate-500 mt-1">
+                                Size: ${(doc.size_bytes / 1024).toFixed(2)} KB | 
+                                Hash: <span class="font-mono text-slate-400">${doc.sha256_hash.substring(0, 16)}...</span>
+                            </p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="verifyDoc('${doc.id}')" class="bg-green-600/20 text-green-400 px-3 py-1 rounded-lg text-xs hover:bg-green-600/30 transition border border-green-600/30">Verify</button>
+                            <button onclick="downloadDoc('${doc.id}', '${doc.original_name}')" class="bg-blue-600/20 text-blue-400 px-3 py-1 rounded-lg text-xs hover:bg-blue-600/30 transition border border-blue-600/30">Download</button>
+                            <button onclick="deleteDoc('${doc.id}')" class="bg-red-600/20 text-red-400 px-3 py-1 rounded-lg text-xs hover:bg-red-600/30 transition border border-red-600/30">Delete</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error(err);
+                document.getElementById('documentsList').innerHTML = '<p class="text-red-400 italic">Failed to load documents.</p>';
+            }
+        }
+
+        // Upload Form Handling
+        document.getElementById('uploadForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files[0]) return;
+
+            const formData = new FormData();
+            formData.append('document', fileInput.files[0]);
+
+            show('Uploading and encrypting...');
+
+            try {
+                const res = await fetch('/api/documents/upload', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token },
+                    body: formData
+                });
+                const data = await res.json();
+                show(data);
+                if (res.ok) {
+                    fileInput.value = '';
+                    listDocuments();
+                }
+            } catch (err) {
+                console.error(err);
+                show('Upload failed');
+            }
+        };
+
+        async function verifyDoc(id) {
+            show(`Verifying document ${id}...`);
+            try {
+                const res = await fetch(`/api/documents/verify/${id}`, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                show(data);
+            } catch (err) {
+                console.error(err);
+                show('Verification failed');
+            }
+        }
+
+        async function downloadDoc(id, filename) {
+            show(`Downloading ${filename}...`);
+            try {
+                const res = await fetch(`/api/documents/download/${id}`, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    show(err);
+                    return;
+                }
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(url);
+                show(`Successfully downloaded: ${filename}`);
+            } catch (err) {
+                console.error(err);
+                show('Download failed');
+            }
+        }
+
+        async function deleteDoc(id) {
+            if (!confirm('Are you sure you want to delete this document?')) return;
+            show(`Deleting document ${id}...`);
+            try {
+                const res = await fetch(`/api/documents/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                show(data);
+                if (res.ok) listDocuments();
+            } catch (err) {
+                console.error(err);
+                show('Delete failed');
+            }
+        }
+
+        async function setup2FA() {
+            try {
+                const res = await fetch('/api/auth/2fa/setup', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                if (data.qrCode) {
+                    const output = document.getElementById('output');
+                    output.innerHTML = `
+                        <div class="p-4 text-center space-y-4">
+                            <p class="text-yellow-500 font-bold text-sm">${data.message}</p>
+                            <img src="${data.qrCode}" class="mx-auto border-4 border-white rounded-lg shadow-lg">
+                            <p class="text-[10px] text-slate-500">Manual Key: <span class="text-white font-mono">${data.manualKey}</span></p>
+                            <div class="flex gap-2 justify-center">
+                                <input id="confirm2faToken" placeholder="6-digit code" class="bg-slate-800 p-2 rounded border border-slate-700 text-center w-32 text-white outline-none focus:border-blue-500">
+                                <button onclick="confirm2FA()" class="bg-green-600 px-4 py-2 rounded font-bold hover:bg-green-700 transition">Confirm</button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    show(data);
+                }
+            } catch (err) {
+                console.error(err);
+                show('Error setting up 2FA');
+            }
+        }
+
+        async function confirm2FA() {
+            const tokenInput = document.getElementById('confirm2faToken').value;
+            if (!tokenInput || tokenInput.length !== 6) {
+                alert('Please enter a 6-digit code');
+                return;
+            }
+            try {
+                const res = await fetch('/api/auth/2fa/confirm', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ token: tokenInput })
+                });
+                const data = await res.json();
+                alert(data.message || data.error);
+                if (res.ok) {
+                    document.getElementById('output').textContent = '2FA Enabled successfully!';
+                    getProfile();
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Error confirming 2FA');
+            }
+        }
+
+        async function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'index.html';
+        }
+
+        // Initialize
+        getProfile();
+        listDocuments();
+    </script>
+</body>
+</html>

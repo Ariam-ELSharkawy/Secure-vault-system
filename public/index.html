@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - Secure Vault</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen flex items-center justify-center p-6">
+    <div class="max-w-md w-full bg-slate-900 p-8 rounded-2xl shadow-lg">
+        <h1 class="text-3xl font-bold mb-6 text-center">Secure Vault</h1>
+        
+        <div id="loginSection">
+            <h2 class="text-xl font-semibold mb-4">Login</h2>
+            <div class="space-y-4">
+                <input id="loginEmail" placeholder="Email" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-700">
+                <input id="loginPassword" type="password" placeholder="Password" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-700">
+                <button onclick="login()" class="w-full bg-green-600 p-3 rounded-xl font-bold hover:bg-green-700 transition">Login</button>
+            </div>
+            <p class="mt-4 text-center text-slate-400">
+                Don't have an account? <a href="register.html" class="text-blue-400 hover:underline">Register</a>
+            </p>
+        </div>
+
+        <div id="otpSection" class="hidden">
+            <h2 class="text-xl font-semibold mb-4 text-yellow-500">2FA Verification</h2>
+            <p class="text-sm text-slate-400 mb-4">Please enter the 6-digit code from your authenticator app.</p>
+            <div class="space-y-4">
+                <input id="otpCode" placeholder="000000" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-center text-2xl tracking-widest" maxlength="6">
+                <button onclick="verifyOTP()" class="w-full bg-yellow-600 p-3 rounded-xl font-bold hover:bg-yellow-700 transition">Verify & Login</button>
+                <button onclick="cancelOTP()" class="w-full bg-slate-700 p-3 rounded-xl font-bold hover:bg-slate-600 transition">Back to Login</button>
+            </div>
+        </div>
+
+        <pre id="output" class="mt-4 bg-black p-2 rounded text-xs overflow-auto hidden"></pre>
+    </div>
+
+    <script>
+        const API = '/api/auth';
+        let currentPartialToken = '';
+
+        async function login() {
+            const body = { email: loginEmail.value, password: loginPassword.value };
+            try {
+                const res = await fetch(API + '/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                
+                if (data.twoFARequired) {
+                    currentPartialToken = data.partialToken;
+                    document.getElementById('loginSection').classList.add('hidden');
+                    document.getElementById('otpSection').classList.remove('hidden');
+                } else if (data.accessToken) {
+                    localStorage.setItem('token', data.accessToken);
+                    window.location.href = 'dashboard.html';
+                } else {
+                    alert('Login failed: ' + (data.error || data.message || 'Check your credentials'));
+                }
+            } catch (err) {
+                console.error(err);
+                alert('An error occurred during login');
+            }
+        }
+
+        async function verifyOTP() {
+            const code = document.getElementById('otpCode').value;
+            if (!code || code.length !== 6) {
+                alert('Please enter a valid 6-digit code');
+                return;
+            }
+
+            try {
+                const res = await fetch(API + '/login/2fa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        partialToken: currentPartialToken,
+                        token: code
+                    })
+                });
+                const data = await res.json();
+
+                if (data.accessToken) {
+                    localStorage.setItem('token', data.accessToken);
+                    window.location.href = 'dashboard.html';
+                } else {
+                    alert('Verification failed: ' + (data.error || 'Invalid code'));
+                }
+            } catch (err) {
+                console.error(err);
+                alert('An error occurred during verification');
+            }
+        }
+
+        function cancelOTP() {
+            document.getElementById('loginSection').classList.remove('hidden');
+            document.getElementById('otpSection').classList.add('hidden');
+            document.getElementById('otpCode').value = '';
+            currentPartialToken = '';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Profile - Secure Vault</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white p-6 md:p-10">
+    <div class="max-w-3xl mx-auto bg-slate-900 p-8 rounded-2xl shadow-xl border border-slate-800">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold">My Profile</h1>
+            <a href="dashboard.html" class="bg-slate-800 hover:bg-slate-700 px-5 py-2 rounded-xl transition font-medium">Back to Dashboard</a>
+        </div>
+
+        <div id="profileContent" class="space-y-6">
+            <div class="text-center p-8 text-slate-500 italic">Loading profile...</div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = 'index.html';
+
+        async function loadProfile() {
+            try {
+                const res = await fetch('/api/auth/profile', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                const u = data.user || data;
+                const container = document.getElementById('profileContent');
+
+                container.innerHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <label class="block text-xs text-slate-500 uppercase font-bold mb-1">Username</label>
+                            <div class="text-lg font-medium">${u.username || 'N/A'}</div>
+                        </div>
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <label class="block text-xs text-slate-500 uppercase font-bold mb-1">Email Address</label>
+                            <div class="text-lg font-medium">${u.email}</div>
+                        </div>
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <label class="block text-xs text-slate-500 uppercase font-bold mb-1">Account Role</label>
+                            <div class="text-lg font-medium">
+                                <span class="px-2 py-1 rounded bg-blue-900/30 text-blue-400 text-sm font-bold uppercase">
+                                    ${u.role}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <label class="block text-xs text-slate-500 uppercase font-bold mb-1">2FA Status</label>
+                            <div class="text-lg font-medium">
+                                <span class="px-2 py-1 rounded ${u.two_fa_enabled ? 'bg-green-900/30 text-green-400' : 'bg-yellow-900/30 text-yellow-400'} text-sm font-bold uppercase">
+                                    ${u.two_fa_enabled ? 'Enabled' : 'Disabled'}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 md:col-span-2">
+                            <label class="block text-xs text-slate-500 uppercase font-bold mb-1">Account Created</label>
+                            <div class="text-lg font-medium">${new Date(u.created_at).toLocaleString()}</div>
+                        </div>
+                    </div>
+                `;
+            } catch (err) {
+                console.error(err);
+                document.getElementById('profileContent').innerHTML = '<div class="p-8 text-center text-red-400">Failed to load profile</div>';
+            }
+        }
+
+        loadProfile();
+    </script>
+</body>
+</html>

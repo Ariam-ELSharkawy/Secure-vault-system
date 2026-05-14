@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audit Logs - Secure Vault</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white p-6 md:p-10">
+    <div class="max-w-6xl mx-auto bg-slate-900 p-8 rounded-2xl shadow-xl border border-slate-800">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold">Audit Logs</h1>
+            <a href="dashboard.html" class="bg-slate-800 hover:bg-slate-700 px-5 py-2 rounded-xl transition font-medium">Back to Dashboard</a>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-800 text-slate-400 text-sm uppercase tracking-wider">
+                        <th class="p-4 font-semibold">Timestamp</th>
+                        <th class="p-4 font-semibold">User</th>
+                        <th class="p-4 font-semibold">Action</th>
+                        <th class="p-4 font-semibold">IP Address</th>
+                        <th class="p-4 font-semibold">Details</th>
+                    </tr>
+                </thead>
+                <tbody id="logsTable" class="divide-y divide-slate-800">
+                    <tr>
+                        <td colspan="5" class="p-8 text-center text-slate-500 italic">Loading logs...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = 'index.html';
+
+        async function loadLogs() {
+            try {
+                const res = await fetch('/api/admin/audit-logs', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+
+                if (res.status === 403) {
+                    alert('Access Denied: Admin only');
+                    window.location.href = 'dashboard.html';
+                    return;
+                }
+
+                const data = await res.json();
+                const logs = data.logs || [];
+                const table = document.getElementById('logsTable');
+
+                if (logs.length === 0) {
+                    table.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-slate-500">No logs found</td></tr>';
+                    return;
+                }
+
+                table.innerHTML = logs.map(l => `
+                    <tr class="hover:bg-slate-800/50 transition text-sm">
+                        <td class="p-4 text-slate-400 whitespace-nowrap">
+                            ${new Date(l.created_at).toLocaleString()}
+                        </td>
+                        <td class="p-4">
+                            <div class="font-medium text-slate-200">${l.username || 'System'}</div>
+                            <div class="text-xs text-slate-500">${l.email || ''}</div>
+                        </td>
+                        <td class="p-4">
+                            <span class="px-2 py-1 rounded bg-slate-800 text-slate-300 font-mono text-xs">
+                                ${l.action}
+                            </span>
+                        </td>
+                        <td class="p-4 text-slate-400 font-mono text-xs">${l.ip_address || 'N/A'}</td>
+                        <td class="p-4 text-slate-400 max-w-xs truncate" title='${l.details || ""}'>
+                            ${l.details || '-'}
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (err) {
+                console.error(err);
+                document.getElementById('logsTable').innerHTML = '<tr><td colspan="5" class="p-8 text-center text-red-400">Failed to load logs</td></tr>';
+            }
+        }
+
+        loadLogs();
+    </script>
+</body>
+</html>
